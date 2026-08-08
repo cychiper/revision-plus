@@ -10,6 +10,7 @@ import {
   Star,
   Trash2,
   RotateCcw,
+  BookOpen,
   History as HistoryIcon,
   RefreshCw,
 } from 'lucide-react';
@@ -86,10 +87,12 @@ function HistoryCard({
   entry,
   onDelete,
   onReopen,
+  onReview,
 }: {
   entry: HistoryEntry;
   onDelete: (id: string) => void;
   onReopen: (id: string) => void;
+  onReview: (id: string) => void;
 }) {
   const reduceMotion = useReducedMotion();
   const advice = getSessionAdvice(entry);
@@ -136,15 +139,25 @@ function HistoryCard({
       {/* Advice overall snippet */}
       <p className="text-sm text-muted-foreground">{advice.overall}</p>
 
-      {/* Reopen */}
-      <button
-        type="button"
-        onClick={() => onReopen(entry.id)}
-        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary/10 text-base font-semibold text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-      >
-        <RotateCcw className="h-4 w-4" aria-hidden />
-        Re-open quiz
-      </button>
+      {/* Two actions: Review answers (study mode, primary) + Re-take quiz (secondary) */}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <button
+          type="button"
+          onClick={() => onReview(entry.id)}
+          className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-primary px-4 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        >
+          <BookOpen className="h-4 w-4" aria-hidden />
+          Review answers
+        </button>
+        <button
+          type="button"
+          onClick={() => onReopen(entry.id)}
+          className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-primary/10 px-4 text-base font-semibold text-primary ring-1 ring-primary/30 transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        >
+          <RotateCcw className="h-4 w-4" aria-hidden />
+          Re-take quiz
+        </button>
+      </div>
 
       {/* Details: native <details>, accessible, no JS for toggle */}
       <details className="text-sm" onToggle={(e) => setRevealed((e.currentTarget as HTMLDetailsElement).open)}>
@@ -288,6 +301,15 @@ export default function HomePage() {
   const handleReopen = useCallback(
     (id: string) => {
       router.push(`/session?id=${encodeURIComponent(id)}`);
+    },
+    [router],
+  );
+
+  /** Review all answers (study mode) — shows every question across all 3
+   *  tiers with correct answers + explanations on one scrollable page. */
+  const handleReview = useCallback(
+    (id: string) => {
+      router.push(`/review-answers?id=${encodeURIComponent(id)}`);
     },
     [router],
   );
@@ -454,6 +476,7 @@ export default function HomePage() {
                     entry={entry}
                     onDelete={handleDelete}
                     onReopen={handleReopen}
+                    onReview={handleReview}
                   />
                 ))}
               </AnimatePresence>
