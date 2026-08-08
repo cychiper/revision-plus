@@ -319,10 +319,21 @@ export default function QuestionCard({
               <BookOpen className="h-4 w-4 text-primary" aria-hidden />
               Model answer
             </div>
-            <p className="text-base font-medium text-foreground">
+            <p className={[
+              'text-base font-medium text-foreground',
+              // short_answer correctAnswer may be multi-line (HK Math 3-step
+              // marking scheme 算式/答案與單位/答句, or GS True/False with
+              // Correction). Preserve newlines so each labeled part sits on
+              // its own line for parent review.
+              isShortAnswer ? 'whitespace-pre-line' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}>
               {question.correctAnswer || '(no model answer for this one)'}
             </p>
-            <p className="mt-2 text-sm text-muted-foreground">{question.explanation}</p>
+            <p className="mt-2 text-sm text-muted-foreground whitespace-pre-line">
+              {question.explanation}
+            </p>
           </div>
         </div>
       )}
