@@ -18,7 +18,7 @@ import { clearTierProgress } from '@/lib/storage';
 import { getSessionAdvice } from '@/lib/advice';
 import type { HistoryEntry, Subject, TierOutcome } from '@/types';
 
-const SUBJECTS: Subject[] = ['Mathematics', 'General Studies', 'English', 'Chinese'];
+const SUBJECTS: Subject[] = ['Mathematics', 'General Studies', 'English', 'Chinese', 'Science'];
 
 const STAGED_TEXT = [
   'Reading your worksheet…',
@@ -343,7 +343,7 @@ export default function HomePage() {
       {/* Subject selector */}
       <section aria-label="Choose a subject">
         <p className="mb-2 text-sm font-semibold text-muted-foreground">Subject</p>
-        <div role="radiogroup" aria-label="Subject" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div role="radiogroup" aria-label="Subject" className="grid grid-cols-2 gap-3 md:grid-cols-3">
           {SUBJECTS.map((s) => {
             const active = subject === s;
             return (
@@ -366,6 +366,11 @@ export default function HomePage() {
             );
           })}
         </div>
+        {subject === 'Science' && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            小學科學科 — Hong Kong Primary Science (P1–P6)
+          </p>
+        )}
       </section>
 
       {/* Hero (empty state) */}

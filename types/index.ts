@@ -1,4 +1,15 @@
-export type Subject = 'Mathematics' | 'General Studies' | 'English' | 'Chinese';
+export type Subject = 'Mathematics' | 'General Studies' | 'English' | 'Chinese' | 'Science';
+
+/** Optional Science inquiry formatting — only present on Science questions
+ *  that benefit from it (Fair Testing, Hypothesis, Cause & Effect). Absent on
+ *  simple recall / diagram questions. See SYSTEM_PROMPT Science block. */
+export interface ScienceFormatting {
+  investigationGoal?: string;
+  independentVariable?: string;
+  dependentVariable?: string;
+  controlledVariables?: string[];
+  expectedObservation?: string;
+}
 
 export interface Question {
   id: string;
@@ -8,6 +19,7 @@ export interface Question {
   correctAnswer: string;
   explanation: string;
   hint: string;
+  scienceFormatting?: ScienceFormatting;
 }
 
 export interface ExerciseSession {

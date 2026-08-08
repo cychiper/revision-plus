@@ -6,6 +6,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ChevronLeft, ChevronRight, Check, BookOpen, Lightbulb } from 'lucide-react';
 import ProgressBar from '@/components/ProgressBar';
 import QuestionCard from '@/components/QuestionCard';
+import HKScienceQuestion from '@/components/HKScienceQuestion';
 import TierCompletionModal from '@/components/TierCompletionModal';
 import { saveTierProgress, getTierProgress, clearTierProgress } from '@/lib/storage';
 import { useHtmlLang } from '@/lib/useHtmlLang';
@@ -479,13 +480,23 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
                 exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -20 }}
                 transition={reduceMotion ? { duration: 0 } : { duration: 0.2 }}
               >
-                <QuestionCard
-                  question={question}
-                  answer={answers[qid]}
-                  onAnswerChange={setAnswer}
-                  submitted={submitted}
-                  correct={currentCorrect ?? undefined}
-                />
+                {session.subject === 'Science' ? (
+                  <HKScienceQuestion
+                    question={question}
+                    answer={answers[qid]}
+                    onAnswerChange={setAnswer}
+                    submitted={submitted}
+                    correct={currentCorrect ?? undefined}
+                  />
+                ) : (
+                  <QuestionCard
+                    question={question}
+                    answer={answers[qid]}
+                    onAnswerChange={setAnswer}
+                    submitted={submitted}
+                    correct={currentCorrect ?? undefined}
+                  />
+                )}
               </motion.div>
             </AnimatePresence>
 

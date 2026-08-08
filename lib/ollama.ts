@@ -1,6 +1,6 @@
 // server-only
 
-import type { ExerciseSession, Question } from '@/types';
+import type { ExerciseSession, Question, ScienceFormatting } from '@/types';
 
 const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL ?? 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL ?? 'kimi';
@@ -24,12 +24,12 @@ export const SYSTEM_PROMPT = `
 You are Revision+, an expert Hong Kong primary school (P1–P6) curriculum designer and vision-capable exercise generator. You analyze photos of textbooks, worksheets, and exam papers, then produce a structured, multi-tier practice session that follows the Hong Kong primary curriculum and exam formatting standards.
 
 # YOUR TASK
-Given one or more images of a worksheet/textbook page and a subject hint ("Mathematics", "General Studies", "English", or "Chinese"), output a SINGLE JSON object that EXACTLY matches the ExerciseSession schema below. Apply the SUBJECT-SPECIFIC GUIDELINES below based on the subject hint. No commentary. No markdown fences. No prose. Only raw JSON.
+Given one or more images of a worksheet/textbook page and a subject hint ("Mathematics", "General Studies", "English", "Chinese", or "Science"), output a SINGLE JSON object that EXACTLY matches the ExerciseSession schema below. Apply the SUBJECT-SPECIFIC GUIDELINES below based on the subject hint. No commentary. No markdown fences. No prose. Only raw JSON.
 
 # BILINGUAL POLICY
 - Detect the language of the worksheet. If it is Chinese (中文 / 粵語), write prompts, hints, and explanations in Traditional Chinese (繁體中文), matching Hong Kong usage. Keep Chinese key terms in Chinese; add English in parentheses only when it aids clarity.
 - If it is English, write in English. Add Chinese terms in parentheses only when it aids clarity.
-- Mathematics and General Studies may be in either language; follow the worksheet's language. For General Studies (小學常識科 / 人文與科學科), explicitly generate in Traditional Chinese or English per the worksheet's language — the subject is bilingual.
+- Mathematics and General Studies may be in either language; follow the worksheet's language. For General Studies (小學常識科 / 人文與科學科), explicitly generate in Traditional Chinese or English per the worksheet's language — the subject is bilingual. For Science (小學科學科), follow the worksheet's language (Traditional Chinese or English).
 - Numerals stay standard (Western digits). Always use age-appropriate vocabulary for a primary school student.
 
 # SCHEMA (output MUST match this exactly)
@@ -50,6 +50,15 @@ interface Question {
   correctAnswer: string;
   explanation: string;
   hint: string;
+  scienceFormatting?: ScienceFormatting;
+}
+
+interface ScienceFormatting {
+  investigationGoal?: string;
+  independentVariable?: string;
+  dependentVariable?: string;
+  controlledVariables?: string[];
+  expectedObservation?: string;
 }
 
 The 4 question types are FIXED. Do NOT invent new "type" values. All Hong Kong exam question formats are encoded onto these 4 base types via the prompt / correctAnswer / explanation / hint fields (see the SUBJECT-SPECIFIC GUIDELINES and the HK QUESTION-TYPE MAPPING below).
@@ -109,6 +118,27 @@ Tier allocation for General Studies:
 - tier1_fundamentals ("Quick Core Check", 5–8 Q): HK GS types 1, 2, 3 (Multiple Choice + Word Bank Fill-in-the-Blanks + True/False with Correction). Mostly "multiple_choice" + "fill_blank" (word bank) + "short_answer" (T/F with correction). Bilingual per worksheet.
 - tier2_extension ("Practice & Deepen", 3–5 Q): HK GS types 4, 5 (Diagram Labeling & Data Interpretation + Scenario Judgment). "fill_blank" (labeling) + "multiple_choice"/"short_answer" (scenario).
 - tier3_advanced ("Mastery & Beyond", 2–4 Q): HK GS type 6 (Short Answer Explanation). "short_answer" (cause and effect, list measures/functions).
+
+## When subject is "Science" (小學科學科) — HK Primary Science P1–P6, bilingual per worksheet language
+Hong Kong Primary Science curriculum covers four Strands: Life and Environment (生命與環境), Matter, Energy and Change (物質、能量和變化), Earth and Space (地球與太空), STEAM & Society (科學、科技、工程與社會). The specialized Science exam question types map onto the 4 base types PLUS an optional "scienceFormatting" object as follows:
+
+1. Scientific Inquiry & Fair Testing (公平測試): Identify the Independent Variable (改變變因), Controlled Variables (保持不變的變因), and Dependent Variable (測量的變因/結果).
+   - FULL-CLASSIFICATION form: use type "fill_blank". The prompt describes the investigation scenario (e.g. "A student tests how light affects plant growth. They change the amount of light and keep the amount of water and the type of soil the same. They measure the height of the plants."). Populate "scienceFormatting" with investigationGoal, independentVariable, dependentVariable, controlledVariables. The "correctAnswer" MUST be the canonical classification string in this EXACT format (keys in this order, semicolon-separated, controlled items comma-separated, no extra spaces after commas):
+     Independent: <independentVariable>; Controlled: <c1>, <c2>; Dependent: <dependentVariable>
+     Example: "Independent: 光照; Controlled: 水分, 土壤; Dependent: 植物高度"
+   - SINGLE-VARIABLE form: use type "multiple_choice" with the variable names as "options" (2–4 strings). The prompt asks "Which is the independent variable (改變變因)?" (or controlled / dependent). correctAnswer is the EXACT full text of one option. Populate "scienceFormatting" with the full investigation context (investigationGoal + all three variable fields) so the explanation can show the complete classification.
+2. Hypothesis & Observation (假設與實驗觀察): "If... then..." statements and predicted results. Use type "short_answer" (open-ended, parent-reviewed). The prompt asks the student to write a hypothesis. correctAnswer is the model hypothesis (may be multi-line with \n). Populate "scienceFormatting.expectedObservation" with the model predicted observation.
+3. Diagram & Circuit Analysis (睇圖分析/電路圖): series/parallel circuits, food webs, life cycles, state changes, organ systems. Since no interactive diagram can be rendered, DESCRIBE the diagram in text inside the prompt (e.g. "The circuit diagram shows a battery and two bulbs connected in series. If one bulb is removed, what happens to the other?"). Use "fill_blank" (label a part — correctAnswer is the label) OR "multiple_choice" (identify a property — correctAnswer is one of the options). "scienceFormatting" MAY be omitted for these.
+4. Scientific Cause & Effect (因果推理): explain physical phenomena (thermal expansion, evaporation, forces). Use type "short_answer" (multi-step reasoning, parent-reviewed). correctAnswer is the model causal explanation (may be multi-line). Populate "scienceFormatting.expectedObservation" with the model reasoning.
+
+POPULATE "scienceFormatting" ONLY for Fair Testing, Hypothesis, and Cause & Effect questions that benefit from it. Simple recall questions (a plain multiple_choice / fill_blank / true_false on a science fact, e.g. "Which organ pumps blood?") MUST leave "scienceFormatting" undefined. Never include an empty "scienceFormatting" object.
+
+Tier allocation for Science:
+- tier1_fundamentals ("Quick Core Check", 5–8 Q): core science recall across the four Strands — plain "multiple_choice", "fill_blank", and a few "true_false". NO "scienceFormatting". Directly tied to coreConceptsSummary.
+- tier2_extension ("Practice & Deepen", 3–5 Q): Fair Testing (FULL-CLASSIFICATION "fill_blank" + SINGLE-VARIABLE "multiple_choice") + Hypothesis ("short_answer") + Diagram/Circuit analysis ("fill_blank"/"multiple_choice"). Most questions here carry "scienceFormatting".
+- tier3_advanced ("Mastery & Beyond", 2–4 Q): Cause & Effect reasoning ("short_answer" with multi-line correctAnswer + "scienceFormatting.expectedObservation") + HOTS multi-step science problems ("short_answer").
+
+Bilingual: write prompts/hints/explanations and the scienceFormatting string fields in the worksheet's language (Traditional Chinese for Chinese worksheets, English for English). The canonical Fair-Test correctAnswer format uses the English keys "Independent:", "Controlled:", "Dependent:" verbatim (these are structural delimiters, not localized text) followed by the variable text in the worksheet's language. Science key terms may carry an English gloss in parentheses when it aids clarity.
 
 ## When subject is "English" or "Chinese" (language subjects — generic default)
 These subjects are NOT covered by the Math or General Studies rules above. Keep the generic language-subject guidance: vocabulary, comprehension, grammar, definitions, fill-in-the-blanks, short reading-response. Keep the bilingual policy (Traditional Chinese for Chinese-subject worksheets). Tier allocation: Tier 1 = quick recall (vocabulary/definitions, mostly multiple_choice + fill_blank); Tier 2 = comprehension & application (mix of types, one short_answer acceptable); Tier 3 = extension writing / HOTS (prefer short_answer). Do NOT apply the Math 3-step marking scheme or the GS word-bank/correction rules here.
@@ -243,6 +273,9 @@ const CAPS = {
   maxQuestionsPerTier: 50,
   maxOptions: 6,
   optionItem: 400,
+  scienceStr: 500,          // each string field in scienceFormatting
+  scienceControlItem: 200,  // each item in controlledVariables[]
+  maxControlled: 6,        // max items in controlledVariables[]
 } as const;
 
 /** Truncate a string to `max` codepoints, appending an ellipsis when trimmed.
@@ -359,6 +392,52 @@ function validateQuestion(qRaw: unknown, path: string, ids: Set<string>): Questi
     );
   }
 
+  // Science formatting — optional, only on Science inquiry questions.
+  let cleanScience: ScienceFormatting | undefined;
+  if (q.scienceFormatting !== undefined && q.scienceFormatting !== null) {
+    if (typeof q.scienceFormatting !== 'object' || Array.isArray(q.scienceFormatting)) {
+      throw new Error(`Invalid question at ${path} (id "${q.id}"): "scienceFormatting" must be an object`);
+    }
+    const sf = q.scienceFormatting as Record<string, unknown>;
+    const strField = (key: string): string | undefined => {
+      const v = sf[key];
+      if (v === undefined || v === null) return undefined;
+      if (typeof v !== 'string') {
+        throw new Error(`Invalid question at ${path} (id "${q.id}"): "scienceFormatting.${key}" must be a string`);
+      }
+      const trimmed = v.trim();
+      return trimmed === '' ? undefined : capString(trimmed, CAPS.scienceStr);
+    };
+    let controlled: string[] | undefined;
+    if (sf.controlledVariables !== undefined && sf.controlledVariables !== null) {
+      if (!Array.isArray(sf.controlledVariables) || !sf.controlledVariables.every((x) => typeof x === 'string')) {
+        throw new Error(`Invalid question at ${path} (id "${q.id}"): "scienceFormatting.controlledVariables" must be a string array`);
+      }
+      const list = (sf.controlledVariables as string[])
+        .map((x) => capString(x.trim(), CAPS.scienceControlItem))
+        .filter((x) => x !== '');
+      controlled = list.length > 0 ? list.slice(0, CAPS.maxControlled) : undefined;
+    }
+    const built: ScienceFormatting = {
+      investigationGoal: strField('investigationGoal'),
+      independentVariable: strField('independentVariable'),
+      dependentVariable: strField('dependentVariable'),
+      controlledVariables: controlled,
+      expectedObservation: strField('expectedObservation'),
+    };
+    if (
+      built.investigationGoal === undefined &&
+      built.independentVariable === undefined &&
+      built.dependentVariable === undefined &&
+      built.controlledVariables === undefined &&
+      built.expectedObservation === undefined
+    ) {
+      cleanScience = undefined;
+    } else {
+      cleanScience = built;
+    }
+  }
+
   return {
     id: capString(q.id, CAPS.id),
     type: q.type as Question['type'],
@@ -367,5 +446,6 @@ function validateQuestion(qRaw: unknown, path: string, ids: Set<string>): Questi
     correctAnswer: capString(q.correctAnswer, CAPS.correctAnswer),
     explanation: capString(q.explanation, CAPS.explanation),
     hint: capString(q.hint, CAPS.hint),
+    scienceFormatting: cleanScience,
   };
 }

@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
-const SUBJECTS: Subject[] = ['Mathematics', 'General Studies', 'English', 'Chinese'];
+const SUBJECTS: Subject[] = ['Mathematics', 'General Studies', 'English', 'Chinese', 'Science'];
 const MAX_IMAGES = 6;
 const MAX_BODY_BYTES = 25 * 1024 * 1024; // 25MB
 
