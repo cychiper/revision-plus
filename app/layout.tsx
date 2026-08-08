@@ -20,8 +20,13 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // suppressHydrationWarning on <html>: browser extensions (e.g. Google
+  // Chat) inject attributes like __gcrremoteframetoken into <html> before
+  // React hydrates, causing a harmless hydration mismatch. This prop tells
+  // React to skip diffing <html>'s attributes. Safe — we don't depend on
+  // <html> attributes in render output (useHtmlLang sets lang in an effect).
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body
         className={`${inter.className} bg-background text-foreground min-h-dvh antialiased`}
       >
