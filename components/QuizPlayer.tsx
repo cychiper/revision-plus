@@ -182,6 +182,15 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
       });
       // Persist tier completion to SQLite history (fire-and-forget, best-effort).
       // The durable cross-device copy; never blocks or breaks the quiz.
+      // Include this tier's per-question answers so the review-answers study
+      // mode can show what the child picked (not just the correct answers).
+      // Scoped to the current tier's `questions` (the useMemo at the top) so
+      // we don't re-send other tiers' answers on each tier completion.
+      const tierAnswers: Record<string, string> = {};
+      for (const q of questions) {
+        const a = answers[q.id];
+        if (a !== undefined && a !== '') tierAnswers[q.id] = a;
+      }
       void fetch('/api/history/tier', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -192,13 +201,14 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
           score: score.correct,
           total: score.total,
           reviewed: score.reviewed,
+          answers: tierAnswers,
         }),
       }).catch((e: unknown) => {
         console.error('history tier record failed', e);
       });
       setShowModal(true);
     }
-  }, [submitted, currentIndex, questions.length, computeTierScore, id, currentTier]);
+  }, [submitted, currentIndex, questions, answers, computeTierScore, id, currentTier]);
 
   const handlePrev = useCallback(() => {
     setNavNudge(false);

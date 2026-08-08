@@ -3,8 +3,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowLeft, CheckCircle2, FlaskConical } from 'lucide-react';
-import type { ExerciseSession, Question, ScienceFormatting, TierKey } from '@/types';
+import { ArrowLeft, CheckCircle2, FlaskConical, Lightbulb, XCircle } from 'lucide-react';
+import type { AnswerMap, ExerciseSession, Question, ScienceFormatting, TierKey } from '@/types';
 import { useHtmlLang } from '@/lib/useHtmlLang';
 import { TIER_NAMES } from '@/lib/advice';
 
@@ -26,6 +26,13 @@ const TYPE_LABELS: Record<Question['type'], string> = {
   short_answer: 'Short answer',
 };
 
+/** Normalize an answer string for correctness comparison — MUST match the
+ *  QuizPlayer's `normalize` (trim + lowercase + collapse whitespace) so the
+ *  review-page judgement agrees with the in-quiz auto-grade. */
+function normalize(s: string): string {
+  return s.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
 type LoadState = 'loading' | 'ready' | 'error-network' | 'error-expired';
 
 export default function ReviewAnswers({ id }: ReviewAnswersProps) {
@@ -33,6 +40,9 @@ export default function ReviewAnswers({ id }: ReviewAnswersProps) {
   const reduceMotion = useReducedMotion();
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [session, setSession] = useState<ExerciseSession | null>(null);
+  // Per-question user answers (questionId → answer) merged across all tiers.
+  // {} for fresh/old (pre-feature) sessions → ReviewCard shows "Not answered".
+  const [answers, setAnswers] = useState<AnswerMap>({});
   const [retryTick, setRetryTick] = useState(0);
 
   // M6 — set <html lang> based on subject/content; restore on unmount.
@@ -40,13 +50,16 @@ export default function ReviewAnswers({ id }: ReviewAnswersProps) {
 
   // Fetch the session on mount / retry. Same pattern as QuizPlayer/SessionReview:
   // AbortController, distinguish error-network (Retry) vs error-expired (home).
+  // The route also returns `answers` (Record<questionId, string>) for the
+  // SQLite-backed sessions so the review can show what the child picked.
   useEffect(() => {
     const ctrl = new AbortController();
     fetch(`/api/session?id=${encodeURIComponent(id)}`, { signal: ctrl.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(res.status === 404 ? 'expired' : 'error');
-        const data = (await res.json()) as { session: ExerciseSession };
+        const data = (await res.json()) as { session: ExerciseSession; answers?: AnswerMap };
         setSession(data.session);
+        setAnswers(data.answers ?? {});
         setLoadState('ready');
       })
       .catch((e: unknown) => {
@@ -194,6 +207,7 @@ export default function ReviewAnswers({ id }: ReviewAnswersProps) {
                         question={q}
                         number={i + 1}
                         subject={session.subject}
+                        userAnswer={answers[q.id]}
                       />
                     </li>
                   ))}
@@ -208,23 +222,31 @@ export default function ReviewAnswers({ id }: ReviewAnswersProps) {
 }
 
 // ---------------------------------------------------------------------------
-// ReviewCard — one read-only question review (correct answer + explanation).
-// No answering, no grading, no submit. Only interactive element is the hint
-// <details>. 48px touch target on the <summary>.
+// ReviewCard — one read-only question review (user answer + correct answer +
+// explanation). No answering, no grading, no submit. Only interactive element
+// is the hint <details>. 48px touch target on the <summary>.
+//
+// The user's answer (if any) is shown beside the correct answer so the parent
+// can compare at a glance. `short_answer` is manual review — shown neutrally,
+// never auto-judged. Old (pre-feature) sessions pass `userAnswer` undefined →
+// "Not answered" fills the gap so the layout isn't confusing.
 // ---------------------------------------------------------------------------
 
 function ReviewCard({
   question,
   number,
   subject,
+  userAnswer,
 }: {
   question: Question;
   number: number;
   subject: string;
+  userAnswer?: string;
 }) {
   const sf = question.scienceFormatting;
   const isMC = question.type === 'multiple_choice';
   const isTF = question.type === 'true_false';
+  const isShort = question.type === 'short_answer';
 
   // For true/false, render a synthetic options list so the correct one is
   // highlighted the same way as multiple_choice.
@@ -246,6 +268,36 @@ function ReviewCard({
       (sf.controlledVariables && sf.controlledVariables.length > 0)
     );
 
+  // Did the child answer this question at all? (a non-empty string counts.)
+  // `userAnswer` is undefined when the question wasn't answered OR when the
+  // session predates per-question persistence (NULL answers_json → {}).
+  const hasUserAnswer = !!(userAnswer && userAnswer.trim());
+
+  // Correctness for the auto-graded types. short_answer is manual review —
+  // never auto-judged. Uses the same `normalize` as QuizPlayer's auto-grade so
+  // the review agrees with the in-quiz result.
+  const isCorrect: boolean =
+    hasUserAnswer && !isShort
+      ? normalize(userAnswer!) === normalize(question.correctAnswer)
+      : false;
+
+  // Label for the "Your answer" box depends on type + correctness.
+  let yourLabel: string;
+  let yourTone: 'none' | 'correct' | 'wrong' | 'review';
+  if (!hasUserAnswer) {
+    yourLabel = 'Not answered';
+    yourTone = 'none';
+  } else if (isShort) {
+    yourLabel = 'Your answer (for review)';
+    yourTone = 'review';
+  } else if (isCorrect) {
+    yourLabel = 'Your answer (correct)';
+    yourTone = 'correct';
+  } else {
+    yourLabel = 'Your answer';
+    yourTone = 'wrong';
+  }
+
   return (
     <article className="flex flex-col gap-3 rounded-2xl bg-background p-4 ring-1 ring-border">
       <h3 className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
@@ -264,24 +316,34 @@ function ReviewCard({
         {question.prompt}
       </p>
 
-      {/* Options (multiple_choice / true_false) — correct one highlighted */}
+      {/* Options (multiple_choice / true_false) — correct one highlighted green;
+          if the child picked a DIFFERENT option, mark THAT one amber so "they
+          picked B, but C was correct" is visible at a glance. Keep the correct
+          option's green highlight either way. */}
       {options && options.length > 0 && (
         <ol className="flex flex-col gap-1.5">
           {options.map((opt) => {
-            const isCorrect = opt === question.correctAnswer;
+            const isCorrectOpt = opt === question.correctAnswer;
+            const isUserPick = hasUserAnswer && normalize(opt) === normalize(userAnswer!);
+            // Highlight: green for correct; amber ring for the user's wrong
+            // pick; both can apply (user picked wrong option while the correct
+            // one is still green).
+            const cls = isCorrectOpt
+              ? 'bg-success/10 text-success font-semibold ring-1 ring-success/30'
+              : isUserPick
+                ? 'bg-warning/10 text-warning-foreground ring-1 ring-warning/30'
+                : 'text-muted-foreground';
             return (
               <li
                 key={opt}
-                className={[
-                  'flex items-start gap-2 rounded-xl px-3 py-2 text-sm md:text-base',
-                  isCorrect
-                    ? 'bg-success/10 text-success font-semibold ring-1 ring-success/30'
-                    : 'text-muted-foreground',
-                ]
+                className={['flex items-start gap-2 rounded-xl px-3 py-2 text-sm md:text-base', cls]
                   .filter(Boolean)
                   .join(' ')}
               >
-                {isCorrect && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
+                {isCorrectOpt && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
+                {!isCorrectOpt && isUserPick && (
+                  <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                )}
                 <span className={isTF ? 'capitalize' : ''}>{opt}</span>
               </li>
             );
@@ -289,12 +351,60 @@ function ReviewCard({
         </ol>
       )}
 
-      {/* Correct answer — whitespace-pre-line for multi-line model answers */}
-      <div className="bg-muted/60 rounded-xl p-3 ring-1 ring-border">
-        <p className="text-sm font-semibold text-success">Correct answer</p>
-        <p className="mt-1 whitespace-pre-line text-base font-medium text-foreground">
-          {question.correctAnswer || '(no model answer for this one)'}
-        </p>
+      {/* Your answer + Correct answer — side-by-side on desktop, stacked on
+          mobile. Each is a labeled box. The "Your answer" box shows the
+          child's text (for every type — MC/TF picks are also marked in the
+          options list above; fill_blank/short_answer text appears only here).
+          When no answer was recorded (unanswered, or a pre-feature session
+          with NULL answers_json), the box shows a muted "Not answered" line.
+          The "Correct answer" box is always present so the comparison is
+          natural and the layout never has an empty gap. */}
+      <div className="flex flex-col gap-3 md:grid md:grid-cols-2">
+        {/* Your answer */}
+        <div
+          className={[
+            'rounded-xl p-3 ring-1',
+            yourTone === 'correct'
+              ? 'bg-success/10 text-success ring-success/30'
+              : yourTone === 'wrong'
+                ? 'bg-warning/10 text-warning-foreground ring-warning/30'
+                : yourTone === 'review'
+                  ? 'bg-warning/10 text-warning-foreground ring-warning/30'
+                  : 'bg-muted/60 text-muted-foreground ring-border',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
+          <p className="flex items-center gap-1.5 text-sm font-semibold">
+            {yourTone === 'correct' && (
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
+            )}
+            {(yourTone === 'wrong' || yourTone === 'review') && (
+              <Lightbulb className="h-4 w-4 shrink-0" aria-hidden />
+            )}
+            {yourLabel}
+          </p>
+          {hasUserAnswer ? (
+            <p className="mt-1 whitespace-pre-line text-base font-medium text-foreground">
+              {userAnswer}
+            </p>
+          ) : (
+            <p className="mt-1 text-sm italic text-muted-foreground">
+              No answer recorded for this question.
+            </p>
+          )}
+        </div>
+
+        {/* Correct answer — whitespace-pre-line for multi-line model answers */}
+        <div className="rounded-xl bg-muted/60 p-3 ring-1 ring-border">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-success">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
+            Correct answer
+          </p>
+          <p className="mt-1 whitespace-pre-line text-base font-medium text-foreground">
+            {question.correctAnswer || '(no model answer for this one)'}
+          </p>
+        </div>
       </div>
 
       {/* Explanation */}

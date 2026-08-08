@@ -11,16 +11,32 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Missing id' }, { status: 400 });
   }
   // Fast path: in-memory store (active sessions, 2h TTL).
+  // The in-memory store doesn't track per-question user answers (those are
+  // written to SQLite via POST /api/history/tier on tier completion). So even
+  // when the session is still in memory, fetch any persisted answers from
+  // SQLite so the review-answers study mode shows what the child picked for
+  // tiers they've already completed. Best-effort: {} if SQLite has no record
+  // yet (fresh session before any tier is finished) or on any error.
   const session = getSession(id);
   if (session) {
-    return NextResponse.json({ session });
+    let answers: Record<string, string> = {};
+    try {
+      const record = getSessionRecord(id);
+      if (record?.answers) answers = record.answers;
+    } catch {
+      // best-effort — answers are non-critical
+    }
+    return NextResponse.json({ session, answers });
   }
   // Fallback: SQLite history (permanent; powers re-opening past quizzes).
   // This makes the in-memory TTL irrelevant for history — a session generated
-  // months ago can still be re-opened from /session?id=...
+  // months ago can still be re-opened from /session?id=... The record also
+  // carries the per-question user answers (answers_json blob) so the
+  // review-answers study mode can show what the child picked. Old (pre-feature)
+  // sessions return answers: {} (the blob was NULL).
   const record = getSessionRecord(id);
   if (record) {
-    return NextResponse.json({ session: record.session });
+    return NextResponse.json({ session: record.session, answers: record.answers });
   }
   return NextResponse.json(
     { error: 'Session not found or expired' },

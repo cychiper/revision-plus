@@ -53,6 +53,23 @@ function initSchema(conn: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_sessions_created_at ON sessions(created_at DESC);
   `);
+  // Additive column for per-question user answers (idempotent — throws
+  // "duplicate column name" if already present). SQLite has no IF NOT EXISTS
+  // on ALTER TABLE ADD COLUMN, so we catch the duplicate error and ignore it.
+  // The column is added to existing tables without a separate migration.
+  // answers_json holds a single JSON blob: Record<questionId, string> merged
+  // across all tiers for one session. NULL for old (pre-feature) sessions.
+  tryAddColumn(conn, 'answers_json', 'TEXT');
+}
+
+/** Idempotent ALTER TABLE ADD COLUMN — silently no-ops if the column exists. */
+function tryAddColumn(conn: Database.Database, column: string, type: string): void {
+  try {
+    conn.exec(`ALTER TABLE sessions ADD COLUMN ${column} ${type}`);
+  } catch {
+    // "duplicate column name" — already added; ignore. (SQLite doesn't support
+    // IF NOT EXISTS on ALTER TABLE ADD COLUMN.)
+  }
 }
 
 /** Row shape as read from SQLite (all tier columns nullable until completed). */
@@ -179,6 +196,12 @@ export function saveSessionRecord(id: string, session: ExerciseSession): void {
  * UPDATE a tier's columns + `<tier>_completed_at = Date.now()` for the given
  * session id. If the session row doesn't exist (e.g. it was deleted), this is
  * a no-op (doesn't throw). Never throws — best-effort.
+ *
+ * When `answers` is provided, the per-question answers for the completed tier
+ * are MERGED into the session's `answers_json` blob (one blob per session,
+ * across all tiers — re-taking a tier overwrites that tier's entries without
+ * losing other tiers' answers). `answers` is optional for backward
+ * compatibility with old callers.
  */
 export function recordTierCompletion(
   id: string,
@@ -187,6 +210,7 @@ export function recordTierCompletion(
   score: number,
   total: number,
   reviewed: number,
+  answers?: Record<string, string>,
 ): void {
   try {
     const conn = db();
@@ -209,6 +233,33 @@ export function recordTierCompletion(
       reviewed,
       completed_at: Date.now(),
     });
+
+    // Merge this tier's answers into the session-wide answers_json blob.
+    // Read-modify-write is safe here: better-sqlite3 is synchronous and the
+    // app is single-process. Old (pre-feature) rows have NULL answers_json —
+    // treated as an empty object on first merge.
+    if (answers) {
+      try {
+        const existing = conn
+          .prepare('SELECT answers_json FROM sessions WHERE id = @id')
+          .get({ id }) as { answers_json: string | null } | undefined;
+        let merged: Record<string, string> = {};
+        if (existing?.answers_json) {
+          try {
+            merged = JSON.parse(existing.answers_json) as Record<string, string>;
+          } catch {
+            // corrupt blob — start fresh rather than losing the tier's answers
+            merged = {};
+          }
+        }
+        merged = { ...merged, ...answers };
+        conn
+          .prepare('UPDATE sessions SET answers_json = @json WHERE id = @id')
+          .run({ id, json: JSON.stringify(merged) });
+      } catch (e) {
+        console.error('[db] answers_json merge failed:', e);
+      }
+    }
   } catch (e) {
     console.error('[db] recordTierCompletion failed:', e);
   }
@@ -242,22 +293,38 @@ export function listSessions(limit = 50): HistoryEntry[] {
 }
 
 /**
- * SELECT the full row including `session_json`, parse it back to an
- * ExerciseSession. Returns null if not found (or on parse error). This lets a
- * parent re-open a past quiz from history. Never throws.
+ * SELECT the full row including `session_json` and `answers_json`, parse the
+ * session back to an ExerciseSession and the answers blob back to a
+ * `Record<string, string>`. Returns null if not found (or on parse error for
+ * the session). `answers` is `{}` when `answers_json` is NULL or unparseable
+ * (old sessions predating per-question answer persistence show no user
+ * answers in review). This lets a parent re-open a past quiz from history.
+ * Never throws.
  */
 export function getSessionRecord(
   id: string,
-): { session: ExerciseSession } | null {
+): { session: ExerciseSession; answers: Record<string, string> } | null {
   try {
     const conn = db();
     const stmt = conn.prepare(`
-      SELECT session_json FROM sessions WHERE id = @id
+      SELECT session_json, answers_json FROM sessions WHERE id = @id
     `);
-    const row = stmt.get({ id }) as { session_json: string } | undefined;
+    const row = stmt.get({ id }) as
+      | { session_json: string; answers_json: string | null }
+      | undefined;
     if (!row) return null;
     const parsed = JSON.parse(row.session_json) as ExerciseSession;
-    return { session: parsed };
+    let answers: Record<string, string> = {};
+    if (row.answers_json) {
+      try {
+        const a = JSON.parse(row.answers_json);
+        if (a && typeof a === 'object') answers = a as Record<string, string>;
+      } catch {
+        // corrupt blob — treat as no answers recorded
+        answers = {};
+      }
+    }
+    return { session: parsed, answers };
   } catch (e) {
     console.error('[db] getSessionRecord failed:', e);
     return null;
