@@ -179,6 +179,22 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
         reviewed: score.reviewed,
         completedAt: Date.now(),
       });
+      // Persist tier completion to SQLite history (fire-and-forget, best-effort).
+      // The durable cross-device copy; never blocks or breaks the quiz.
+      void fetch('/api/history/tier', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: id,
+          tier: currentTier,
+          stars,
+          score: score.correct,
+          total: score.total,
+          reviewed: score.reviewed,
+        }),
+      }).catch((e: unknown) => {
+        console.error('history tier record failed', e);
+      });
       setShowModal(true);
     }
   }, [submitted, currentIndex, questions.length, computeTierScore, id, currentTier]);

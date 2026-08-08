@@ -21,3 +21,26 @@ export interface ExerciseSession {
 
 export type TierKey = 'tier1_fundamentals' | 'tier2_extension' | 'tier3_advanced';
 export type AnswerMap = Record<string, string>;
+
+/** One tier's persisted outcome within a history entry. */
+export interface TierOutcome {
+  stars: number | null; // 1-3, null if not yet completed
+  score: number; // correct count
+  total: number; // auto-graded count
+  reviewed: number; // short_answer count (manual review)
+  completedAt: number | null; // epoch ms, null if not completed
+}
+
+/** A summarized session record for the dashboard history list.
+ *  The full ExerciseSession (for re-opening) is fetched separately. */
+export interface HistoryEntry {
+  id: string;
+  topicTitle: string;
+  subject: string;
+  createdAt: number;
+  completedTiers: number; // 0-3, how many tiers the child finished
+  bestStars: number | null; // max stars across completed tiers, null if none completed
+  tier1: TierOutcome;
+  tier2: TierOutcome;
+  tier3: TierOutcome;
+}

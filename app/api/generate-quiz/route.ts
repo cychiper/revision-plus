@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callOllama, extractJson, validateSession } from '@/lib/ollama';
 import { setSession } from '@/lib/store';
+import { saveSessionRecord } from '@/lib/db';
 import type { Subject } from '@/types';
 
 export const runtime = 'nodejs';
@@ -135,6 +136,10 @@ export async function POST(req: NextRequest) {
     const obj = extractJson(content);
     const session = validateSession(obj);
     const id = setSession(session);
+    // Persist to SQLite history (best-effort; never blocks the response).
+    // The in-memory store remains the fast path for the active quiz; SQLite
+    // is the durable cross-device history layer.
+    saveSessionRecord(id, session);
     return NextResponse.json({ id, session });
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e);

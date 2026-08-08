@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState, useMemo, useEffect, useRef } from 'react';
+import { useCallback, useState, useMemo, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Camera, X, UploadCloud, Sparkles } from 'lucide-react';
@@ -20,7 +20,6 @@ export default function UploadZone({ subject, onGenerated, onError }: UploadZone
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
 
   // Derive object-URL previews from files; revoke on change
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
@@ -99,29 +98,32 @@ export default function UploadZone({ subject, onGenerated, onError }: UploadZone
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Camera capture — hidden input + styled label/button */}
-      <button
-        type="button"
-        onClick={() => cameraInputRef.current?.click()}
+      {/* Camera capture — <label> wraps the input for native association
+          (programmatic click() on a hidden input is unreliable on iOS Safari
+          and Chrome Android; a label is robust). capture="environment"
+          requests the rear camera. multiple is intentionally omitted on the
+          camera input (Android + capture + multiple is buggy); the user can
+          tap again to add more photos. */}
+      <label
+        htmlFor="camera-input"
         aria-label="Take a photo of the worksheet"
-        className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-3xl bg-primary/5 text-primary ring-1 ring-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 md:min-h-14 md:flex-row md:gap-3"
+        className="flex min-h-32 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl bg-primary/5 text-primary ring-1 ring-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 md:min-h-14 md:flex-row md:gap-3"
       >
         <Camera className="h-12 w-12 md:h-6 md:w-6" aria-hidden />
         <span className="text-base font-semibold md:text-sm">Take a photo</span>
-      </button>
-      <input
-        ref={cameraInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        multiple
-        className="sr-only"
-        onChange={(e) => {
-          const list = e.target.files;
-          if (list) addFiles(Array.from(list));
-          e.target.value = '';
-        }}
-      />
+        <input
+          id="camera-input"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="sr-only"
+          onChange={(e) => {
+            const list = e.target.files;
+            if (list) addFiles(Array.from(list));
+            e.target.value = '';
+          }}
+        />
+      </label>
 
       {/* Desktop dropzone */}
       <div
