@@ -6,6 +6,20 @@ const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL ?? 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL ?? 'kimi';
 const OLLAMA_API_KEY = process.env.OLLAMA_API_KEY ?? '';
 
+/** A typed error from the Ollama API so callers can distinguish billing/auth/
+ *  model-availability failures (which have nothing to do with the photo)
+ *  from genuine vision/parse failures. */
+export class OllamaApiError extends Error {
+  readonly kind: 'billing' | 'auth' | 'not_found' | 'rate_limit' | 'server' | 'network';
+  readonly status: number;
+  constructor(kind: OllamaApiError['kind'], status: number, message: string) {
+    super(message);
+    this.name = 'OllamaApiError';
+    this.kind = kind;
+    this.status = status;
+  }
+}
+
 export const SYSTEM_PROMPT = `
 You are Revision+, an expert Hong Kong primary school (P1–P6) curriculum designer and vision-capable exercise generator. You analyze photos of textbooks, worksheets, and exam papers, then produce a structured, multi-tier practice session.
 
@@ -87,16 +101,32 @@ export async function callOllama({
     options: { temperature },
   };
 
-  const res = await fetch(`${OLLAMA_BASE_URL}/api/chat`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(110_000),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${OLLAMA_BASE_URL}/api/chat`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(110_000),
+    });
+  } catch (e) {
+    // Network error or timeout (Ollama not running, DNS failure, 110s exceeded).
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new OllamaApiError('network', 0, `Could not reach Ollama at ${OLLAMA_BASE_URL}: ${msg}`);
+  }
 
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`Ollama API error ${res.status}: ${text || res.statusText}`);
+    const detail = text || res.statusText;
+    // Classify the failure so the caller can give the right user message.
+    // 402 = billing/credits; 401/403 = auth; 404 = model not installed;
+    // 429 = rate limit; 5xx = server. Anything else is generic.
+    let kind: OllamaApiError['kind'] = 'server';
+    if (res.status === 402) kind = 'billing';
+    else if (res.status === 401 || res.status === 403) kind = 'auth';
+    else if (res.status === 404) kind = 'not_found';
+    else if (res.status === 429) kind = 'rate_limit';
+    throw new OllamaApiError(kind, res.status, `Ollama API error ${res.status}: ${detail}`);
   }
 
   const data = (await res.json()) as { message?: { content?: string } };

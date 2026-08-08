@@ -400,15 +400,15 @@ export default function HomePage() {
           >
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-danger" aria-hidden />
-              <div>
+              <div className="min-w-0">
                 <p className="font-semibold text-danger">Couldn&apos;t build the quiz</p>
-                <p className="text-sm text-danger">Try again — or use a clearer photo.</p>
+                {/* The real, actionable message from the API route
+                    (e.g. "The AI model needs credits…" — NOT a generic
+                    "clearer photo" nudge, which is misleading when the
+                    real issue is billing/auth/model availability). */}
+                <p className="text-sm text-danger">{error}</p>
               </div>
             </div>
-            <details className="text-sm text-danger">
-              <summary className="cursor-pointer font-medium">Technical details</summary>
-              <p className="mt-2 rounded-lg bg-danger/20 p-2">{error}</p>
-            </details>
             <button
               type="button"
               onClick={() => setError(null)}

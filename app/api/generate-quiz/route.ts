@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { callOllama, extractJson, validateSession } from '@/lib/ollama';
+import { callOllama, extractJson, validateSession, OllamaApiError } from '@/lib/ollama';
 import { setSession } from '@/lib/store';
 import { saveSessionRecord } from '@/lib/db';
 import type { Subject } from '@/types';
@@ -144,6 +144,37 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e);
     const details = sanitizeErrorDetail(raw);
+
+    // Distinguish AI-model issues (billing, auth, model missing, rate limit,
+    // network) from genuine vision/parse failures. The default "use a clearer
+    // photo" message is misleading and frustrating when the real problem is
+    // that the model has no credits or isn't running.
+    if (e instanceof OllamaApiError) {
+      let error: string;
+      switch (e.kind) {
+        case 'billing':
+          error = 'The AI model needs credits to run. Add extra usage at ollama.com/settings, or ask a parent to help.';
+          break;
+        case 'auth':
+          error = 'The AI model rejected the request (auth). Check the OLLAMA_API_KEY in .env.local.';
+          break;
+        case 'not_found':
+          error = `The AI model "${process.env.OLLAMA_MODEL ?? 'kimi'}" is not installed. Run: ollama pull <model> (or pick an installed model in .env.local).`;
+          break;
+        case 'rate_limit':
+          error = 'The AI model is busy right now. Please wait a moment and try again.';
+          break;
+        case 'network':
+          error = 'Could not reach the AI model. Is Ollama running? (open the Ollama app, or check http://localhost:11434).';
+          break;
+        default:
+          error = 'The AI model had a problem. Please try again in a moment.';
+      }
+      return NextResponse.json({ error, details }, { status: 502 });
+    }
+
+    // extractJson / validateSession failures, or anything else: the model ran
+    // but the output was unusable — "clearer photo" is appropriate here.
     return NextResponse.json(
       {
         error: 'Could not generate the quiz. Please try again with a clearer photo.',
