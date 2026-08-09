@@ -15,17 +15,27 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import UploadZone from '@/components/UploadZone';
+import Pip from '@/components/Pip';
 import { clearTierProgress } from '@/lib/storage';
-import { getSessionAdvice } from '@/lib/advice';
+import { getSessionAdvice, TIER_ICONS, TIER_LABELS } from '@/lib/advice';
 import type { HistoryEntry, Subject, TierOutcome } from '@/types';
 
 const SUBJECTS: Subject[] = ['Mathematics', 'General Studies', 'English', 'Chinese', 'Science'];
 
 const STAGED_TEXT = [
-  'Reading your worksheet…',
-  'Finding key ideas…',
-  'Building your quiz…',
+  'Looking at your worksheet… 🔍',
+  'Finding the important bits…',
+  'Turning it into a quiz… ✨',
 ];
+
+/** Tier color utility classes for the history-card TierMini rows. The
+ *  *-foreground tokens are AA on cream; fill colors used for the small
+ *  label only (color never the sole signal — icon + label accompany). */
+const TIER_TEXT: Record<1 | 2 | 3, string> = {
+  1: 'text-tier1',
+  2: 'text-tier2-foreground',
+  3: 'text-tier3-foreground',
+};
 
 /** Small relative-time formatter — no date library.
  *  "just now" | "5 min ago" | "3 days ago" | "on Aug 8" */
@@ -45,35 +55,53 @@ function formatRelativeTime(ms: number): string {
   return `on ${months[d.getMonth()]} ${d.getDate()}`;
 }
 
-/** Three small stars, filled/outline based on `stars`; dimmed if not completed. */
+/** Three small stars, filled/outline based on `stars`; dimmed if not
+ *  completed. Each star pops in on mount, staggered (spring); reduced
+ *  motion: fade in. */
 function StarRow({ stars, completed }: { stars: number | null; completed: boolean }) {
+  const reduceMotion = useReducedMotion();
   return (
     <span className="inline-flex items-center gap-0.5" aria-hidden>
       {[1, 2, 3].map((n) => {
         const filled = stars !== null && stars >= n;
         return (
-          <Star
+          <motion.span
             key={n}
-            className={[
-              'h-3.5 w-3.5',
-              filled ? 'text-warning' : 'text-muted-foreground/40',
-              completed ? '' : 'opacity-40',
-            ].join(' ')}
-            fill={filled ? 'currentColor' : 'none'}
-            strokeWidth={2}
-          />
+            initial={reduceMotion ? { opacity: 0 } : { scale: 0, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={
+              reduceMotion
+                ? { duration: 0.2 }
+                : { delay: n * 0.08, type: 'spring', stiffness: 320, damping: 14 }
+            }
+            style={{ display: 'inline-flex' }}
+          >
+            <Star
+              className={[
+                'h-3.5 w-3.5',
+                filled ? 'text-warning' : 'text-muted-foreground/40',
+                completed ? '' : 'opacity-40',
+              ].join(' ')}
+              fill={filled ? 'currentColor' : 'none'}
+              strokeWidth={2}
+            />
+          </motion.span>
         );
       })}
     </span>
   );
 }
 
-/** Per-tier compact row: label + stars + (completed? score or "—"). */
-function TierMini({ label, outcome }: { label: string; outcome: TierOutcome }) {
+/** Per-tier compact row: icon + label + stars + (completed? score or "—").
+ *  Label is tier-colored and prefixed with the journey icon (color never
+ *  the sole signal — icon + text accompany). */
+function TierMini({ tier, outcome }: { tier: 1 | 2 | 3; outcome: TierOutcome }) {
   const completed = outcome.completedAt !== null;
   return (
     <div className="flex items-center gap-2">
-      <span className="w-5 text-xs font-semibold text-muted-foreground">{label}</span>
+      <span className={`w-16 shrink-0 text-xs font-semibold ${TIER_TEXT[tier]}`}>
+        {TIER_ICONS[tier]} {TIER_LABELS[tier]}
+      </span>
       <StarRow stars={outcome.stars} completed={completed} />
       <span className="text-xs text-muted-foreground">
         {completed ? `${outcome.score}/${outcome.total}` : '—'}
@@ -104,7 +132,8 @@ function HistoryCard({
       initial={reduceMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, transition: { duration: 0.18 } }}
-      className="flex flex-col gap-3 rounded-3xl bg-background p-4 ring-1 ring-border"
+      whileHover={reduceMotion ? undefined : { y: -2 }}
+      className="flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-border hover:shadow-soft-lg"
     >
       {/* Header: title + delete */}
       <div className="flex items-start justify-between gap-2">
@@ -129,17 +158,17 @@ function HistoryCard({
         </button>
       </div>
 
-      {/* Tier outcomes */}
+      {/* Tier outcomes — tier-colored labels + journey icons */}
       <div className="flex flex-col gap-1.5">
-        <TierMini label="T1" outcome={entry.tier1} />
-        <TierMini label="T2" outcome={entry.tier2} />
-        <TierMini label="T3" outcome={entry.tier3} />
+        <TierMini tier={1} outcome={entry.tier1} />
+        <TierMini tier={2} outcome={entry.tier2} />
+        <TierMini tier={3} outcome={entry.tier3} />
       </div>
 
       {/* Advice overall snippet */}
       <p className="text-sm text-muted-foreground">{advice.overall}</p>
 
-      {/* Two actions: Review answers (study mode, primary) + Re-take quiz (secondary) */}
+      {/* Two actions: Review answers (study mode, primary) + Try again (secondary) */}
       <div className="flex flex-col gap-2 sm:flex-row">
         <button
           type="button"
@@ -155,7 +184,7 @@ function HistoryCard({
           className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-primary/10 px-4 text-base font-semibold text-primary ring-1 ring-primary/30 transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
           <RotateCcw className="h-4 w-4" aria-hidden />
-          Re-take quiz
+          Try again 🔄
         </button>
       </div>
 
@@ -213,7 +242,7 @@ function HistorySkeleton() {
   return (
     <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3" aria-hidden>
       {[0, 1, 2].map((i) => (
-        <li key={i} className="flex flex-col gap-3 rounded-3xl bg-muted/60 p-4 ring-1 ring-border">
+        <li key={i} className="flex flex-col gap-3 rounded-3xl bg-surface p-4 shadow-soft ring-1 ring-border">
           <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
           <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
           <div className="mt-1 h-3 w-full animate-pulse rounded bg-muted" />
@@ -369,12 +398,15 @@ export default function HomePage() {
           {SUBJECTS.map((s) => {
             const active = subject === s;
             return (
-              <button
+              <motion.button
                 key={s}
                 type="button"
                 role="radio"
                 aria-checked={active}
                 onClick={() => setSubject(s)}
+                whileHover={reduceMotion ? undefined : { scale: 1.03, rotate: -1 }}
+                whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+                transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 18 }}
                 className={[
                   'min-h-12 rounded-2xl text-base font-semibold transition-colors md:text-lg',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
@@ -384,7 +416,7 @@ export default function HomePage() {
                 ].join(' ')}
               >
                 {s}
-              </button>
+              </motion.button>
             );
           })}
         </div>
@@ -395,15 +427,19 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* Hero (empty state) */}
+      {/* Hero (empty state) — Pip the Fox idle, md */}
       <section className="mb-1">
-        <h2 className="text-xl font-bold text-foreground sm:text-2xl">
-          Turn a worksheet into a quiz in 2 minutes
-        </h2>
-        <p className="mt-1 text-base text-muted-foreground">
-          Snap a photo of a worksheet or textbook page. We&apos;ll read it and
-          build a 3-tier practice session.
-        </p>
+        <div className="flex items-start gap-3">
+          <Pip state="idle" size="md" className="mt-1 shrink-0" />
+          <div>
+            <h2 className="text-xl font-bold text-foreground sm:text-2xl">
+              Turn a worksheet into a quiz — in 2 minutes! 📸
+            </h2>
+            <p className="mt-1 text-base text-muted-foreground">
+              Snap a photo of your worksheet. We&apos;ll read it and build 3 levels of practice for you.
+            </p>
+          </div>
+        </div>
       </section>
 
       {/* Upload zone */}
@@ -423,7 +459,7 @@ export default function HomePage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             role="alert"
-            className="flex flex-col gap-3 rounded-3xl bg-danger/10 p-5 ring-1 ring-danger/30"
+            className="flex flex-col gap-3 rounded-3xl bg-danger/10 p-5 shadow-soft ring-1 ring-danger/30"
           >
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-danger" aria-hidden />
@@ -492,7 +528,7 @@ export default function HomePage() {
             <HistoryIcon className="h-5 w-5 text-muted-foreground" aria-hidden />
             <h2 className="text-lg font-bold text-foreground">Recent sessions</h2>
           </div>
-          <div className="flex flex-col gap-3 rounded-3xl bg-muted/60 p-5 text-center ring-1 ring-border sm:flex-row sm:items-center sm:justify-between sm:text-left">
+          <div className="flex flex-col gap-3 rounded-3xl bg-surface p-5 text-center shadow-soft ring-1 ring-border sm:flex-row sm:items-center sm:justify-between sm:text-left">
             <p className="text-sm text-muted-foreground">Couldn&apos;t load history.</p>
             <button
               type="button"
@@ -506,7 +542,7 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* Loading overlay with staged text */}
+      {/* Loading overlay with Pip + staged text */}
       <AnimatePresence>
         {generating && (
           <motion.div
@@ -517,11 +553,7 @@ export default function HomePage() {
             role="status"
             aria-live="polite"
           >
-            <motion.div
-              className="h-12 w-12 rounded-full border-4 border-muted border-t-primary"
-              animate={reduceMotion ? {} : { rotate: 360 }}
-              transition={reduceMotion ? { duration: 0 } : { repeat: Infinity, duration: 1, ease: 'linear' }}
-            />
+            <Pip state="think" size="lg" />
             <p className="text-lg font-semibold text-foreground">{STAGED_TEXT[stage]}</p>
             <p className="text-sm text-muted-foreground">This can take up to a minute.</p>
           </motion.div>

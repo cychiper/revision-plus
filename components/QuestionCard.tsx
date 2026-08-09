@@ -3,6 +3,7 @@
 import { useState, useId, useRef, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Lightbulb, CheckCircle2, PencilLine, BookOpen } from 'lucide-react';
+import Confetti from '@/components/Confetti';
 import type { Question } from '@/types';
 
 interface QuestionCardProps {
@@ -13,7 +14,7 @@ interface QuestionCardProps {
   correct?: boolean;
 }
 
-const MICROCOPY = ['Yes! 🎯', 'Nice one!', 'You got it!', 'Well done! 🌟'];
+const MICROCOPY = ['Yes! 🎯', 'Nice one! 🎉', 'You got it! ✨', 'Well done! 🌟', 'Brilliant! 💫'];
 
 export default function QuestionCard({
   question,
@@ -40,7 +41,7 @@ export default function QuestionCard({
   const isShortAnswer = question.type === 'short_answer';
 
   const selectedCls = 'ring-2 ring-primary bg-primary/5';
-  const idleCls = 'ring-1 ring-border bg-background hover:bg-muted/60';
+  const idleCls = 'ring-1 ring-border bg-surface shadow-soft hover:bg-muted/60';
 
   // ---- Roving tabindex + arrow-key nav for radio groups (H3) ----
   const groupRef = useRef<HTMLDivElement>(null);
@@ -128,8 +129,10 @@ export default function QuestionCard({
                 disabled={submitted}
                 onClick={() => onAnswerChange(opt)}
                 whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+                whileHover={reduceMotion || submitted ? undefined : { scale: 1.01 }}
+                transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 20 }}
                 className={[
-                  'flex min-h-14 items-start gap-3 rounded-2xl p-4 text-left text-base md:min-h-12',
+                  'flex min-h-14 items-start gap-3 rounded-2xl p-4 text-left text-base transition-colors md:min-h-12',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
                   selected && !submitted ? selectedCls : idleCls,
                   isCorrect ? 'ring-2 ring-success bg-success/10' : '',
@@ -208,8 +211,10 @@ export default function QuestionCard({
                 disabled={submitted}
                 onClick={() => onAnswerChange(opt)}
                 whileTap={reduceMotion ? undefined : { scale: 0.98 }}
+                whileHover={reduceMotion || submitted ? undefined : { scale: 1.01 }}
+                transition={reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 20 }}
                 className={[
-                  'flex min-h-14 items-center justify-center gap-2 rounded-2xl text-lg font-semibold capitalize',
+                  'flex min-h-14 items-center justify-center gap-2 rounded-2xl text-lg font-semibold capitalize transition-colors',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
                   selected && !submitted ? selectedCls : idleCls,
                   isCorrect ? 'ring-2 ring-success bg-success/10 text-success' : '',
@@ -255,7 +260,13 @@ export default function QuestionCard({
             aria-controls={`${baseId}-hint`}
             className="flex min-h-12 items-center gap-2 rounded-full bg-warning/10 px-4 text-sm font-semibold text-warning-foreground ring-1 ring-warning/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           >
-            <Lightbulb className="h-5 w-5" aria-hidden />
+            <motion.span
+              aria-hidden
+              animate={hintOpen && !reduceMotion ? { opacity: [0.5, 1, 0.8, 1] } : { opacity: 1 }}
+              transition={hintOpen && !reduceMotion ? { duration: 0.4, times: [0, 0.33, 0.66, 1] } : { duration: 0 }}
+            >
+              <Lightbulb className="h-5 w-5" aria-hidden />
+            </motion.span>
             {hintOpen ? 'Hide hint' : 'Show a hint'}
           </button>
           <AnimatePresence initial={false}>
@@ -293,28 +304,45 @@ export default function QuestionCard({
             <motion.div
               initial={reduceMotion ? false : { scale: 0.97, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="flex items-start gap-3 rounded-xl bg-success/10 p-4 ring-1 ring-success/30"
+              className="relative flex items-start gap-3 rounded-xl bg-success/10 p-4 ring-1 ring-success/30"
             >
+              {/* Confetti burst from the check icon — one-shot, aria-hidden,
+                  reduce-motion safe (returns null). */}
+              {!reduceMotion && (
+                <span className="pointer-events-none absolute left-3 top-3.5 flex h-6 w-6 items-center justify-center" aria-hidden>
+                  <Confetti
+                    count={9}
+                    origin={{ x: 0.5, y: 0.5 }}
+                    duration={800}
+                    colors={['#047857', '#10B981', '#EC4899', '#7C3AED', '#F59E0B']}
+                  />
+                </span>
+              )}
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden />
               <div>
-                <p className="font-semibold text-success">Correct. Nice work.</p>
+                <p className="font-semibold text-success">Correct! 🎉</p>
                 <p className="text-sm text-success">{micro}</p>
               </div>
             </motion.div>
           ) : (
-            <div className="flex items-start gap-3 rounded-xl bg-danger/10 p-4 ring-1 ring-danger/30">
+            <motion.div
+              initial={reduceMotion ? false : { x: 0 }}
+              animate={reduceMotion ? { opacity: 1 } : { x: [0, -4, 4, -2, 0] }}
+              transition={reduceMotion ? { duration: 0 } : { duration: 0.25, ease: 'easeInOut' }}
+              className="flex items-start gap-3 rounded-xl bg-danger/10 p-4 ring-1 ring-danger/30"
+            >
               <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-danger" aria-hidden />
               <div>
                 <p className="font-semibold text-danger">
-                  Not quite — here&apos;s a hint 💡
+                  Not yet — here&apos;s a hint 💡
                 </p>
                 <p className="text-sm text-danger">{question.hint}</p>
               </div>
-            </div>
+            </motion.div>
           )}
 
           {/* Model answer + explanation — always after submit */}
-          <div className="rounded-xl bg-muted p-4 ring-1 ring-border">
+          <div className="rounded-xl bg-muted p-4 shadow-soft ring-1 ring-border">
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
               <BookOpen className="h-4 w-4 text-primary" aria-hidden />
               Model answer

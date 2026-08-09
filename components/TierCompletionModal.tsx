@@ -4,12 +4,9 @@ import { useEffect, useRef, useId } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Star } from 'lucide-react';
 import { getFocusable } from '@/lib/focus';
-
-const TIER_NAMES: Record<1 | 2 | 3, string> = {
-  1: 'Quick Core Check',
-  2: 'Practice & Deepen',
-  3: 'Mastery & Beyond',
-};
+import { TIER_NAMES, TIER_ICONS } from '@/lib/advice';
+import Pip from '@/components/Pip';
+import Confetti from '@/components/Confetti';
 
 interface TierCompletionModalProps {
   open: boolean;
@@ -21,17 +18,28 @@ interface TierCompletionModalProps {
   onNextTier?: () => void;
   onRetry: () => void;
   onHome: () => void;
-  /** Dismiss the modal back to the current question (Esc / "Done for now"). */
+  /** Dismiss the modal back to the current question (Esc / "Take a break"). */
   onClose: () => void;
   hasNextTier: boolean;
 }
 
+const TIER_TEXT: Record<1 | 2 | 3, string> = {
+  1: 'text-tier1',
+  2: 'text-tier2-foreground',
+  3: 'text-tier3-foreground',
+};
+const TIER_FILL: Record<1 | 2 | 3, string> = {
+  1: 'bg-tier1',
+  2: 'bg-tier2',
+  3: 'bg-tier3',
+};
+
 function encouragement(score: number, total: number): string {
-  if (total === 0) return 'Great effort!';
+  if (total === 0) return 'Great effort! 💪';
   const pct = score / total;
-  if (pct >= 0.9) return 'Amazing work! You really mastered this. 🌟';
-  if (pct >= 0.7) return 'Strong effort — you\u2019re getting there!';
-  return 'Good try! Practicing again builds understanding. 💪';
+  if (pct >= 0.9) return 'Amazing! You mastered this level! 🌟';
+  if (pct >= 0.7) return 'Great effort — you\'re getting there! 🚀';
+  return 'Good try! Every try makes you stronger. 💪';
 }
 
 export default function TierCompletionModal({
@@ -100,6 +108,7 @@ export default function TierCompletionModal({
   }, [open]);
 
   const reviewedLine = reviewed > 0;
+  const isThreeStar = stars >= 3;
 
   return (
     <AnimatePresence>
@@ -111,34 +120,60 @@ export default function TierCompletionModal({
           exit={{ opacity: 0 }}
           transition={reduceMotion ? { duration: 0 } : { duration: 0.2 }}
         >
+          {/* 3-star celebration: screen-wide confetti rains from top.
+              Behind the modal (z-40 < modal z-50). One-shot, aria-hidden,
+              gated by reduce-motion (returns null when reduced). */}
+          {isThreeStar && (
+            <div className="pointer-events-none fixed inset-0 z-40" aria-hidden>
+              <Confetti count={36} origin="top" duration={1200} fall />
+            </div>
+          )}
           <motion.div
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            className="max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-background p-6 shadow-xl sm:max-w-md sm:rounded-3xl"
+            className="relative max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-surface p-6 shadow-soft-lg ring-1 ring-border sm:max-w-md sm:rounded-3xl"
             initial={reduceMotion ? { opacity: 0 } : { y: '100%' }}
             animate={reduceMotion ? { opacity: 1 } : { y: 0 }}
             exit={reduceMotion ? { opacity: 0 } : { y: '100%' }}
             transition={reduceMotion ? { duration: 0 } : { type: 'spring', damping: 30, stiffness: 300 }}
           >
+            {/* Tier-colored glow halo behind modal — pulses once on entrance.
+                Decorative; reduced → no halo. */}
+            {!reduceMotion && (
+              <motion.span
+                className={`pointer-events-none absolute inset-0 -z-10 rounded-3xl ${TIER_FILL[tier]} opacity-0 blur-2xl`}
+                initial={{ scale: 1, opacity: 0.6 }}
+                animate={{ scale: 1.15, opacity: 0 }}
+                transition={{ duration: 0.6, ease: 'easeOut' }}
+                aria-hidden
+              />
+            )}
             <div className="mx-auto mb-1 h-1.5 w-10 rounded-full bg-muted sm:hidden" />
 
+            {/* Pip mascot — celebrate state, lg. Bigger bounce on 3-star. */}
+            <div className="flex justify-center" aria-hidden>
+              <Pip state="celebrate" size="lg" bounce={isThreeStar ? 'big' : 'normal'} />
+            </div>
+
             <h2 id={titleId} className="text-center text-xl font-bold text-foreground">
-              Tier {tier} complete!
+              Level {tier} complete! 🎉
             </h2>
-            <p className="mt-1 text-center text-sm text-muted-foreground">
-              {TIER_NAMES[tier]}
+            <p className={`mt-1 text-center text-sm font-semibold ${TIER_TEXT[tier]}`}>
+              {TIER_ICONS[tier]} {TIER_NAMES[tier]}
             </p>
 
-            {/* Stars — stagger in, static fade when reduced-motion */}
+            {/* Stars — bigger (h-16), each pops with a radial confetti burst +
+                gold glow ring. Reduced: fade-in scale only (no confetti). */}
             <div
-              className="mt-4 flex justify-center gap-2"
+              className="relative mt-4 flex justify-center gap-2"
               aria-label={`${stars} out of 3 stars`}
             >
               {[0, 1, 2].map((i) => (
                 <motion.span
                   key={i}
+                  className="relative"
                   initial={reduceMotion ? { opacity: 0 } : { scale: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   transition={
@@ -147,8 +182,29 @@ export default function TierCompletionModal({
                       : { delay: 0.1 + i * 0.15, type: 'spring', stiffness: 300, damping: 15 }
                   }
                 >
+                  {/* Per-star radial confetti burst (only on earned stars,
+                      one-shot, aria-hidden, reduce-motion safe). */}
+                  {i < stars && !reduceMotion && (
+                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden>
+                      <Confetti
+                        count={8}
+                        origin={{ x: 0.5, y: 0.5 }}
+                        duration={800}
+                        colors={['#F59E0B', '#FCD34D', '#EC4899', '#7C3AED']}
+                      />
+                    </span>
+                  )}
                   <Star
-                    className={i < stars ? 'h-12 w-12 fill-warning text-warning' : 'h-12 w-12 text-border'}
+                    className={
+                      i < stars
+                        ? 'h-16 w-16 fill-warning text-warning'
+                        : 'h-16 w-16 text-border'
+                    }
+                    style={
+                      i < stars && !reduceMotion
+                        ? { filter: 'drop-shadow(0 0 8px rgba(245,158,11,0.45))' }
+                        : undefined
+                    }
                     aria-hidden
                   />
                 </motion.span>
@@ -178,6 +234,14 @@ export default function TierCompletionModal({
               </p>
             )}
 
+            {/* Unlock notice — when the next tier exists and the child earned
+                >= 2 stars. Tier-colored (next tier's color), conveys progress. */}
+            {hasNextTier && stars >= 2 && onNextTier && (
+              <p className={`mt-3 text-center text-sm font-semibold ${TIER_TEXT[(tier + 1) as 1 | 2 | 3]}`}>
+                You unlocked Level {tier + 1}! 🔓
+              </p>
+            )}
+
             {/* Actions — stacked on mobile, row on ≥sm; never auto-advance */}
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
               {hasNextTier && onNextTier && (
@@ -187,7 +251,7 @@ export default function TierCompletionModal({
                   onClick={onNextTier}
                   className="min-h-14 w-full rounded-2xl bg-primary px-6 text-base font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:w-auto"
                 >
-                  Start Tier {tier + 1} →
+                  Next level →
                 </button>
               )}
               {!hasNextTier && (
@@ -197,7 +261,7 @@ export default function TierCompletionModal({
                   onClick={onHome}
                   className="min-h-14 w-full rounded-2xl bg-primary px-6 text-base font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:w-auto"
                 >
-                  Back to dashboard
+                  Back home 🏠
                 </button>
               )}
               {hasNextTier && (
@@ -206,7 +270,7 @@ export default function TierCompletionModal({
                   onClick={onClose}
                   className="min-h-14 w-full rounded-2xl bg-muted px-6 text-base font-semibold text-foreground ring-1 ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:w-auto"
                 >
-                  Done for now
+                  Take a break
                 </button>
               )}
               <button
@@ -214,7 +278,7 @@ export default function TierCompletionModal({
                 onClick={onRetry}
                 className="min-h-14 w-full rounded-2xl px-6 text-base font-semibold text-primary ring-1 ring-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:w-auto"
               >
-                Review answers
+                See my answers
               </button>
             </div>
           </motion.div>

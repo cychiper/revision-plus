@@ -5,10 +5,14 @@ import type { HistoryEntry, TierOutcome } from '@/types';
 
 /** Tier display names (used consistently across advice + UI). */
 export const TIER_NAMES: Record<1 | 2 | 3, string> = {
-  1: 'Quick Core Check',
-  2: 'Practice & Deepen',
-  3: 'Mastery & Beyond',
+  1: 'Warm-Up',
+  2: 'Challenge',
+  3: 'Boss Level',
 };
+/** Tier journey icons (rendered next to TIER_NAMES — color never sole signal). */
+export const TIER_ICONS: Record<1 | 2 | 3, string> = { 1: '🌱', 2: '🚀', 3: '👑' };
+/** Tier short labels (the "Level N" prefix shown next to the name). */
+export const TIER_LABELS: Record<1 | 2 | 3, string> = { 1: 'Level 1', 2: 'Level 2', 3: 'Level 3' };
 
 export type TierStatus = 'not_attempted' | 'excellent' | 'good' | 'needs_work';
 
@@ -96,7 +100,7 @@ export function getSessionAdvice(entry: HistoryEntry): SessionAdvice {
   // ---- overall ----
   let overall: string;
   if (completed.length === 0) {
-    overall = `A new session on ${topic} is ready — your child can start with Quick Core Check.`;
+    overall = `A new session on ${topic} is ready — your child can start with ${TIER_NAMES[1]}.`;
   } else if (completed.length === 3) {
     const best = entry.bestStars ?? 0;
     if (best >= 3) {
@@ -151,7 +155,7 @@ export function getSessionAdvice(entry: HistoryEntry): SessionAdvice {
   if (notAttempted.length > 0 && completed.length > 0) {
     nextSteps.push(`Move on to ${TIER_NAMES[notAttempted[0].n]} next.`);
   } else if (notAttempted.length > 0 && completed.length === 0) {
-    nextSteps.push('Start with Tier 1: Quick Core Check.');
+    nextSteps.push(`Start with Level 1: ${TIER_NAMES[1]}.`);
   }
   // all done with 3 stars → fresh worksheet
   if (completed.length === 3 && (entry.bestStars ?? 0) >= 3) {
