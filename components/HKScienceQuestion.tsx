@@ -424,7 +424,7 @@ function FairTestClassification({
           )}
 
           {/* Model answer (canonical classification) + explanation */}
-          <div className="rounded-xl bg-muted p-4 ring-1 ring-border">
+          <div className="rounded-xl bg-muted p-4 shadow-soft ring-1 ring-border">
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
               <BookOpen className="h-4 w-4 text-primary" aria-hidden />
               Model answer
@@ -464,7 +464,7 @@ function FairTestSingle({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-2xl bg-muted/60 p-4 ring-1 ring-border">
+      <div className="rounded-2xl bg-muted/60 p-4 shadow-soft ring-1 ring-border">
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
           <FlaskConical className="h-4 w-4 text-primary" aria-hidden />
           Investigation
@@ -543,7 +543,7 @@ function ScienceShortAnswer({
 
       {/* Investigation context (before submit) */}
       {sf.investigationGoal && !submitted && (
-        <div className="rounded-2xl bg-muted/60 p-4 ring-1 ring-border">
+        <div className="rounded-2xl bg-muted/60 p-4 shadow-soft ring-1 ring-border">
           <div className="mb-1 flex items-center gap-2 text-sm font-semibold text-foreground">
             <FlaskConical className="h-4 w-4 text-primary" aria-hidden />
             Investigation
@@ -616,7 +616,7 @@ function ScienceShortAnswer({
 
           {/* Model reasoning (expectedObservation) */}
           {sf.expectedObservation && (
-            <div className="rounded-xl bg-muted p-4 ring-1 ring-border">
+            <div className="rounded-xl bg-muted p-4 shadow-soft ring-1 ring-border">
               <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
                 <Lightbulb className="h-4 w-4 text-warning" aria-hidden />
                 Model reasoning
@@ -628,7 +628,7 @@ function ScienceShortAnswer({
           )}
 
           {/* Model answer + explanation */}
-          <div className="rounded-xl bg-muted p-4 ring-1 ring-border">
+          <div className="rounded-xl bg-muted p-4 shadow-soft ring-1 ring-border">
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
               <BookOpen className="h-4 w-4 text-primary" aria-hidden />
               Model answer

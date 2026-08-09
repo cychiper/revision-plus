@@ -2,20 +2,37 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, Sparkles, BookOpen, ListChecks, MessageSquareText } from 'lucide-react';
 import type { ExerciseSession, Question, TierKey } from '@/types';
 import { useHtmlLang } from '@/lib/useHtmlLang';
+import { TIER_NAMES, TIER_ICONS, TIER_LABELS } from '@/lib/advice';
+import Pip from '@/components/Pip';
 
 interface SessionReviewProps {
   id: string;
 }
 
-const TIERS: { key: TierKey; num: 1 | 2 | 3; name: string }[] = [
-  { key: 'tier1_fundamentals', num: 1, name: 'Quick Core Check' },
-  { key: 'tier2_extension', num: 2, name: 'Practice & Deepen' },
-  { key: 'tier3_advanced', num: 3, name: 'Mastery & Beyond' },
+/** Tier keys + ordinal for rendering all 3 tiers in order (T1, T2, T3).
+ *  Display strings come from lib/advice (single source of truth). */
+const TIERS: { key: TierKey; num: 1 | 2 | 3 }[] = [
+  { key: 'tier1_fundamentals', num: 1 },
+  { key: 'tier2_extension', num: 2 },
+  { key: 'tier3_advanced', num: 3 },
 ];
+
+/** Tier color utility classes keyed by tier number. The *-foreground tokens
+ *  are AA on cream; fill colors are used for borders/large chips, not body
+ *  text (WCAG 1.4.1 — color never the sole signal). */
+const TIER_TEXT: Record<1 | 2 | 3, string> = {
+  1: 'text-tier1',
+  2: 'text-tier2-foreground',
+  3: 'text-tier3-foreground',
+};
+const TIER_BORDER: Record<1 | 2 | 3, string> = {
+  1: 'border-l-tier1',
+  2: 'border-l-tier2',
+  3: 'border-l-tier3',
+};
 
 const TYPE_LABELS: Record<Question['type'], string> = {
   multiple_choice: 'Multiple choice',
@@ -36,7 +53,6 @@ function typesPresent(qs: Question[]): Question['type'][] {
 
 export default function SessionReview({ id }: SessionReviewProps) {
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [session, setSession] = useState<ExerciseSession | null>(null);
   const [retryTick, setRetryTick] = useState(0);
@@ -100,11 +116,7 @@ export default function SessionReview({ id }: SessionReviewProps) {
         aria-live="polite"
       >
         <div className="flex flex-col items-center gap-3">
-          <motion.div
-            className="h-10 w-10 rounded-full border-4 border-muted border-t-primary"
-            animate={reduceMotion ? {} : { rotate: 360 }}
-            transition={reduceMotion ? { duration: 0 } : { repeat: Infinity, duration: 1, ease: 'linear' }}
-          />
+          <Pip state="think" size="md" />
           <p className="text-base text-muted-foreground">Loading your quiz…</p>
         </div>
       </div>
@@ -204,7 +216,7 @@ export default function SessionReview({ id }: SessionReviewProps) {
         <p className="mt-1 text-base text-muted-foreground">
           <span className="font-semibold text-foreground">{session.subject}</span>
           {' · '}
-          {totalQuestions} questions across 3 tiers
+          {totalQuestions} questions across 3 levels
         </p>
       </header>
 
@@ -214,7 +226,7 @@ export default function SessionReview({ id }: SessionReviewProps) {
         <section
           role="region"
           aria-label="Core concepts"
-          className="rounded-3xl bg-muted/60 p-5 ring-1 ring-border"
+          className="rounded-3xl bg-surface p-5 shadow-soft ring-1 ring-border"
         >
           <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
             <BookOpen className="h-5 w-5 text-primary" aria-hidden />
@@ -246,13 +258,16 @@ export default function SessionReview({ id }: SessionReviewProps) {
             return (
               <div
                 key={tier.key}
-                className="rounded-2xl bg-background p-4 ring-1 ring-border"
+                className={[
+                  'rounded-2xl bg-surface p-4 shadow-soft ring-1 ring-border border-l-4',
+                  TIER_BORDER[tier.num],
+                ].join(' ')}
               >
                 <div className="flex items-center justify-between gap-3">
                   <p className="text-base font-semibold text-foreground">
-                    <span className="text-primary">Tier {tier.num}</span>
-                    {' · '}
-                    {tier.name}
+                    <span className={TIER_TEXT[tier.num]}>
+                      {TIER_ICONS[tier.num]} {TIER_LABELS[tier.num]} · {TIER_NAMES[tier.num]}
+                    </span>
                   </p>
                   <span className="shrink-0 text-sm font-medium text-muted-foreground">
                     {qs.length} Q
@@ -283,25 +298,28 @@ export default function SessionReview({ id }: SessionReviewProps) {
         </section>
       </div>
 
-      {/* CTAs */}
-      <div className="mt-2 flex flex-col gap-3 sm:flex-row">
-        <button
-          ref={startBtnRef}
-          type="button"
-          onClick={startQuiz}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-6 text-base font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:w-auto"
-        >
-          <Sparkles className="h-5 w-5" aria-hidden />
-          Start quiz
-        </button>
-        <button
-          type="button"
-          onClick={goHome}
-          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-muted px-6 text-base font-semibold text-foreground ring-1 ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:w-auto"
-        >
-          <ArrowLeft className="h-5 w-5" aria-hidden />
-          Back
-        </button>
+      {/* CTAs — Pip the Fox idle (sm) sits beside the primary CTA */}
+      <div className="mt-2 flex items-center gap-3">
+        <Pip state="idle" size="sm" className="shrink-0" />
+        <div className="flex flex-1 flex-col gap-3 sm:flex-row">
+          <button
+            ref={startBtnRef}
+            type="button"
+            onClick={startQuiz}
+            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-6 text-base font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:w-auto"
+          >
+            <Sparkles className="h-5 w-5" aria-hidden />
+            Let&apos;s go! 🚀
+          </button>
+          <button
+            type="button"
+            onClick={goHome}
+            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-muted px-6 text-base font-semibold text-foreground ring-1 ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:w-auto"
+          >
+            <ArrowLeft className="h-5 w-5" aria-hidden />
+            Back
+          </button>
+        </div>
       </div>
     </main>
   );

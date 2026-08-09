@@ -8,6 +8,7 @@ import ProgressBar from '@/components/ProgressBar';
 import QuestionCard from '@/components/QuestionCard';
 import HKScienceQuestion from '@/components/HKScienceQuestion';
 import TierCompletionModal from '@/components/TierCompletionModal';
+import Pip from '@/components/Pip';
 import { saveTierProgress, getTierProgress, clearTierProgress } from '@/lib/storage';
 import { useHtmlLang } from '@/lib/useHtmlLang';
 import { getFocusable } from '@/lib/focus';
@@ -354,11 +355,7 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
         aria-live="polite"
       >
         <div className="flex flex-col items-center gap-3">
-          <motion.div
-            className="h-10 w-10 rounded-full border-4 border-muted border-t-primary"
-            animate={reduceMotion ? {} : { rotate: 360 }}
-            transition={reduceMotion ? { duration: 0 } : { repeat: Infinity, duration: 1, ease: 'linear' }}
-          />
+          <Pip state="think" size="md" />
           <p className="text-base text-muted-foreground">Loading your quiz…</p>
         </div>
       </div>
@@ -434,7 +431,7 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
           ref={leaveTriggerRef}
           type="button"
           onClick={() => setShowLeaveConfirm(true)}
-          aria-label="Leave session"
+          aria-label="Leave the quiz"
           className="flex min-h-12 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted-foreground ring-1 ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
@@ -451,10 +448,9 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
             animate={{ opacity: 1, height: 'auto' }}
             exit={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
           >
-            <div className="mt-2 flex flex-col gap-3 rounded-2xl bg-muted p-3 text-sm text-muted-foreground ring-1 ring-border sm:flex-row sm:items-center sm:justify-between">
+            <div className="mt-2 flex flex-col gap-3 rounded-2xl bg-surface p-3 text-sm text-muted-foreground shadow-soft ring-1 ring-border sm:flex-row sm:items-center sm:justify-between">
               <p>
-                You&apos;ve already completed Tier {Math.max(1, resumeInfo.tier - 1)} — continue
-                where you left off or start fresh.
+                You&apos;re on Level {resumeInfo.tier}! Continue or start fresh. 🚀
               </p>
               <div className="flex shrink-0 gap-2">
                 <button
@@ -536,7 +532,7 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
                   className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-primary px-5 text-base font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-40"
                 >
                   <Check className="h-5 w-5" aria-hidden />
-                  Submit
+                  Check answer ✓
                 </button>
               ) : (
                 <button
@@ -544,7 +540,7 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
                   onClick={handleNext}
                   className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-primary px-5 text-base font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 >
-                  {isLast ? 'Finish tier' : 'Next'}
+                  {isLast ? 'Finish level 🏁' : 'Next →'}
                   <ChevronRight className="h-5 w-5" aria-hidden />
                 </button>
               )}
@@ -563,7 +559,7 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
 
           {/* RIGHT: concepts/hints sidebar (≥lg) */}
           <aside className="hidden lg:sticky lg:top-20 lg:block lg:self-start">
-            <div className="rounded-3xl bg-muted/60 p-5 ring-1 ring-border">
+            <div className="rounded-3xl bg-surface p-5 shadow-soft ring-1 ring-border">
               <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
                 <BookOpen className="h-5 w-5 text-primary" aria-hidden />
                 Key concepts
@@ -579,7 +575,7 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
               </ul>
 
               {/* Current hint + explanation after submit */}
-              <div className="mt-4 rounded-2xl bg-background p-4 ring-1 ring-border">
+              <div className="mt-4 rounded-2xl bg-muted p-4 shadow-soft ring-1 ring-border">
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                   <Lightbulb className="h-4 w-4 text-warning" aria-hidden />
                   {submitted ? 'Explanation' : 'Hint'}
@@ -614,7 +610,7 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
                 className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-primary text-base font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-40"
               >
                 <Check className="h-5 w-5" aria-hidden />
-                Submit
+                Check answer ✓
               </button>
             ) : (
               <button
@@ -622,7 +618,7 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
                 onClick={handleNext}
                 className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-primary text-base font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
               >
-                {isLast ? 'Finish tier' : 'Next'}
+                {isLast ? 'Finish level 🏁' : 'Next →'}
                 <ChevronRight className="h-6 w-6" aria-hidden />
               </button>
             )}
@@ -658,15 +654,15 @@ export default function QuizPlayer({ id }: QuizPlayerProps) {
               ref={leaveDialogRef}
               role="dialog"
               aria-modal="true"
-              aria-label="Leave session?"
-              className="w-full rounded-t-3xl bg-background p-6 shadow-xl sm:max-w-sm sm:rounded-3xl"
+              aria-label="Leave the quiz?"
+              className="w-full rounded-t-3xl bg-surface p-6 shadow-soft-lg ring-1 ring-border sm:max-w-sm sm:rounded-3xl"
               initial={reduceMotion ? { opacity: 0 } : { y: '100%' }}
               animate={reduceMotion ? { opacity: 1 } : { y: 0 }}
               exit={reduceMotion ? { opacity: 0 } : { y: '100%' }}
             >
-              <h2 className="text-lg font-bold text-foreground">Leave session?</h2>
+              <h2 className="text-lg font-bold text-foreground">Leave the quiz?</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Your progress is saved on this device for this session.
+                Your progress is saved. You can come back later. ✅
               </p>
               <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
                 <button

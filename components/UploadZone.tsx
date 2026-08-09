@@ -106,11 +106,18 @@ export default function UploadZone({ subject, onGenerated, onError }: UploadZone
           tap again to add more photos. */}
       <label
         htmlFor="camera-input"
-        aria-label="Take a photo of the worksheet"
+        aria-label="Snap a photo of the worksheet"
         className="flex min-h-32 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl bg-primary/5 text-primary ring-1 ring-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 md:min-h-14 md:flex-row md:gap-3"
       >
-        <Camera className="h-12 w-12 md:h-6 md:w-6" aria-hidden />
-        <span className="text-base font-semibold md:text-sm">Take a photo</span>
+        <motion.span
+          aria-hidden
+          animate={reduceMotion ? {} : { scale: [1, 1.05, 1] }}
+          transition={reduceMotion ? { duration: 0 } : { repeat: Infinity, duration: 2.4, ease: 'easeInOut' }}
+          style={{ display: 'inline-flex' }}
+        >
+          <Camera className="h-12 w-12 md:h-6 md:w-6" aria-hidden />
+        </motion.span>
+        <span className="text-base font-semibold md:text-sm">Snap a photo 📸</span>
         <input
           id="camera-input"
           type="file"
@@ -125,23 +132,31 @@ export default function UploadZone({ subject, onGenerated, onError }: UploadZone
         />
       </label>
 
-      {/* Desktop dropzone */}
+      {/* Desktop dropzone — outer <div> holds getRootProps (react-dropzone
+          passes an onAnimationStart handler that conflicts with framer-motion's
+          typing, so the motion bounce lives on an inner wrapper instead). */}
       <div
         {...getRootProps()}
         className={[
           'flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed p-6 text-center transition-colors lg:min-h-48',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
-          isDragActive ? 'border-primary bg-primary/5 ring-2 ring-primary' : 'border-border bg-background hover:bg-muted/40',
+          isDragActive ? 'border-primary bg-primary/5 ring-2 ring-primary' : 'border-border bg-surface shadow-soft hover:bg-muted/40',
         ].join(' ')}
       >
         <input {...getInputProps()} />
-        <UploadCloud className="h-10 w-10 text-muted-foreground" aria-hidden />
-        <p className="text-base font-medium text-foreground">
-          {isDragActive ? 'Drop your photos here…' : 'Drag & drop worksheet photos'}
-        </p>
-        <p className="text-sm text-muted-foreground">
-          or tap to browse — up to {MAX_IMAGES} photos
-        </p>
+        <motion.div
+          animate={isDragActive && !reduceMotion ? { y: [0, -4, 0] } : {}}
+          transition={isDragActive && !reduceMotion ? { repeat: Infinity, duration: 0.6, ease: 'easeInOut' } : { duration: 0 }}
+          className="flex flex-col items-center gap-2"
+        >
+          <UploadCloud className="h-10 w-10 text-muted-foreground" aria-hidden />
+          <p className="text-base font-medium text-foreground">
+            {isDragActive ? 'Drop your photos here…' : 'Drag your worksheet photos here'}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            or tap to browse — up to {MAX_IMAGES} photos
+          </p>
+        </motion.div>
       </div>
 
       {/* Inline note (gentle toast-style) */}
@@ -191,21 +206,55 @@ export default function UploadZone({ subject, onGenerated, onError }: UploadZone
         </div>
       )}
 
-      {/* Generate button */}
+      {/* Generate button — shimmer sweep when ready, 3-dot bounce when busy.
+          Reduced: solid bg + static busy text. */}
       <motion.button
         type="button"
         onClick={handleGenerate}
         disabled={!canSubmit}
         whileTap={reduceMotion ? undefined : { scale: 0.97 }}
         className={[
-          'flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+          'relative flex min-h-14 w-full items-center justify-center gap-2 overflow-hidden rounded-2xl text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
           canSubmit
             ? 'bg-primary text-primary-foreground'
             : 'cursor-not-allowed bg-muted text-muted-foreground',
         ].join(' ')}
       >
-        <Sparkles className="h-5 w-5" aria-hidden />
-        {busy ? 'Building your quiz…' : 'Generate exercises'}
+        {/* Shimmer overlay — only when ready (canSubmit && !busy). aria-hidden
+            because it's pure decoration; the button label conveys state. */}
+        {canSubmit && !busy && !reduceMotion && (
+          <motion.span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 -left-full w-1/2 bg-gradient-to-r from-transparent via-white/30 to-transparent"
+            initial={{ x: '-100%' }}
+            animate={{ x: '300%' }}
+            transition={{ repeat: Infinity, duration: 2.8, ease: 'easeInOut' }}
+          />
+        )}
+        {busy ? (
+          <>
+            {reduceMotion ? (
+              <Sparkles className="h-5 w-5" aria-hidden />
+            ) : (
+              <span className="flex gap-1" aria-hidden>
+                {[0, 1, 2].map((i) => (
+                  <motion.span
+                    key={i}
+                    className="h-2 w-2 rounded-full bg-current"
+                    animate={{ y: [0, -4, 0] }}
+                    transition={{ repeat: Infinity, duration: 0.6, delay: i * 0.12, ease: 'easeInOut' }}
+                  />
+                ))}
+              </span>
+            )}
+            Making your quiz… ✨
+          </>
+        ) : (
+          <>
+            <Sparkles className="h-5 w-5" aria-hidden />
+            Make my quiz ✨
+          </>
+        )}
       </motion.button>
     </div>
   );

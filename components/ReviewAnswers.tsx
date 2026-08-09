@@ -6,7 +6,8 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, CheckCircle2, FlaskConical, Lightbulb, XCircle } from 'lucide-react';
 import type { AnswerMap, ExerciseSession, Question, ScienceFormatting, TierKey } from '@/types';
 import { useHtmlLang } from '@/lib/useHtmlLang';
-import { TIER_NAMES } from '@/lib/advice';
+import { TIER_NAMES, TIER_ICONS, TIER_LABELS } from '@/lib/advice';
+import Pip from '@/components/Pip';
 
 interface ReviewAnswersProps {
   id: string;
@@ -18,6 +19,13 @@ const TIERS: { key: TierKey; num: 1 | 2 | 3 }[] = [
   { key: 'tier2_extension', num: 2 },
   { key: 'tier3_advanced', num: 3 },
 ];
+
+/** Tier text-color utilities (the *-foreground tokens are AA on cream). */
+const TIER_TEXT: Record<1 | 2 | 3, string> = {
+  1: 'text-tier1',
+  2: 'text-tier2-foreground',
+  3: 'text-tier3-foreground',
+};
 
 const TYPE_LABELS: Record<Question['type'], string> = {
   multiple_choice: 'Multiple choice',
@@ -88,11 +96,7 @@ export default function ReviewAnswers({ id }: ReviewAnswersProps) {
         aria-live="polite"
       >
         <div className="flex flex-col items-center gap-3">
-          <motion.div
-            className="h-10 w-10 rounded-full border-4 border-muted border-t-primary"
-            animate={reduceMotion ? {} : { rotate: 360 }}
-            transition={reduceMotion ? { duration: 0 } : { repeat: Infinity, duration: 1, ease: 'linear' }}
-          />
+          <Pip state="think" size="md" />
           <p className="text-base text-muted-foreground">Loading your answers…</p>
         </div>
       </div>
@@ -191,11 +195,11 @@ export default function ReviewAnswers({ id }: ReviewAnswersProps) {
         {TIERS.map((tier) => {
           const questions = session[tier.key];
           return (
-            <section key={tier.key} aria-label={`Tier ${tier.num} ${TIER_NAMES[tier.num]}`}>
+            <section key={tier.key} aria-label={`Level ${tier.num} ${TIER_NAMES[tier.num]}`}>
               <h2 className="mb-3 text-lg font-bold text-foreground">
-                <span className="text-primary">Tier {tier.num}</span>
-                {' · '}
-                {TIER_NAMES[tier.num]}
+                <span className={TIER_TEXT[tier.num]}>
+                  {TIER_ICONS[tier.num]} {TIER_LABELS[tier.num]} · {TIER_NAMES[tier.num]}
+                </span>
               </h2>
               {questions.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No questions in this tier.</p>
@@ -299,7 +303,7 @@ function ReviewCard({
   }
 
   return (
-    <article className="flex flex-col gap-3 rounded-2xl bg-background p-4 ring-1 ring-border">
+    <article className="flex flex-col gap-3 rounded-2xl bg-surface p-4 shadow-soft ring-1 ring-border">
       <h3 className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <span className="font-bold text-foreground">Q{number}</span>
         <span aria-hidden>·</span>
@@ -396,7 +400,7 @@ function ReviewCard({
         </div>
 
         {/* Correct answer — whitespace-pre-line for multi-line model answers */}
-        <div className="rounded-xl bg-muted/60 p-3 ring-1 ring-border">
+        <div className="rounded-xl bg-muted/60 p-3 shadow-soft ring-1 ring-border">
           <p className="flex items-center gap-1.5 text-sm font-semibold text-success">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden />
             Correct answer
@@ -438,7 +442,7 @@ function ReviewCard({
 
 function ScienceContextBox({ sf }: { sf: ScienceFormatting }) {
   return (
-    <div className="rounded-2xl bg-muted/60 p-4 ring-1 ring-border">
+    <div className="rounded-2xl bg-surface p-4 shadow-soft ring-1 ring-border">
       <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
         <FlaskConical className="h-4 w-4 text-primary" aria-hidden />
         Investigation context
